@@ -10,11 +10,17 @@ public class FileStreamController(
 {
     // TODO: Move to config cache duration
     /// <param name="orig">
-    /// With <paramref name="res"/>: a file that has no such copy — one uploaded without them, as an admin's system files
-    /// are — streams its original instead of answering 400, so a caller that cannot know which files have copies asks
-    /// once. Without it a missing copy stays a 400. The ETag still names <paramref name="res"/>
-    /// (<see cref="FileStreamCacheMiddleware"/>): a file without the copy only ever answers 400 at the plain URL, never
-    /// cached, so the two URLs cannot trade bytes.
+    /// With <paramref name="res"/>: a SYSTEM file that has no such copy — one whose copies are not made yet, or a kind
+    /// that never gets them (an SVG, a GIF, a video) — is redirected to its original's own address instead of answering
+    /// 400, so a caller that cannot know which files have copies asks once. Without it a missing copy stays a 400.
+    ///
+    /// A user's file never falls back, <paramref name="orig"/> or not: its copies are uploaded with it, so one that is
+    /// missing is a broken upload — a 400 the caller shows as such — not a reason to send the full original to a screen.
+    ///
+    /// A redirect, never the original's bytes: a 2xx at this address is cached as the copy for a year
+    /// (<see cref="FileStreamCacheMiddleware"/>), so a 10 MB original answered here would be held under the copy's
+    /// address long after the copy exists. The redirect itself is <c>no-store</c> — asked again next time, it finds the
+    /// copy — and the original keeps the cache of its own address.
     /// </param>
     [HttpGet, Route("{fileId}")]
     [ResponseCache(Duration = 172000, Location = ResponseCacheLocation.Any)]
@@ -34,7 +40,7 @@ public class FileStreamController(
         if (res.HasValue)
         {
             if (file.Res == null || !file.Res.ContainsKey(res.Value.ToString()))
-                return orig ? await RetriveFileStream(file, token) : BadRequest($"File with resolution {res.Value} does not exist.");
+                return orig && file.Origin == FileOrigin.System ? RedirectToOriginal() : BadRequest($"File with resolution {res.Value} does not exist.");
 
             var resPath = pathResolver.GetResolutionPath(file, res.Value);
             var resFile = new File
@@ -78,6 +84,21 @@ public class FileStreamController(
         var handler = provider.GetRequiredKeyedService<IFileRequestHandler>(IFileRequestHandler.ServiceKey(DeleteFileHandler.Method));
         await handler.Handle(HttpContext, token);
         return new EmptyResult();
+    }
+
+    /// <summary>
+    /// This address without <c>res</c> and <c>orig</c> — every other query value kept, a cache-busting <c>v</c> among
+    /// them — as an uncached redirect. See the <c>orig</c> parameter of <see cref="GetFileStream"/>.
+    /// </summary>
+    private RedirectResult RedirectToOriginal()
+    {
+        var query = QueryString.Create(Request.Query.Where(pair =>
+            !pair.Key.Equals("res", StringComparison.OrdinalIgnoreCase) && !pair.Key.Equals("orig", StringComparison.OrdinalIgnoreCase)));
+
+        // Set here as well as by FileStreamCacheMiddleware: [ResponseCache] stamps its public freshness before the action
+        // runs, and a host without the middleware would cache the redirect for two days.
+        Response.Headers.CacheControl = "no-store";
+        return Redirect($"{Request.PathBase}{Request.Path}{query}");
     }
 
     private async Task<IActionResult> RetriveFileStream(File? file, CancellationToken token)

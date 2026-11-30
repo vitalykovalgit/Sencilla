@@ -87,30 +87,77 @@ public class FileStreamControllerTests
     }
 
     [Fact]
-    public async Task GetFileStream_WithResThatDoesNotExistAndOrig_ReturnsTheOriginal()
+    public async Task GetFileStream_WithResThatDoesNotExistAndOrig_RedirectsToTheOriginal()
     {
-        // an admin's system file: uploaded alone, with no resized copies
+        // an admin's system file whose copies are not made yet
         var fileId = Guid.NewGuid();
+        var controller = ControllerForFileWithoutCopies(fileId, "?v=3&res=1600&orig=true");
+
+        var result = await controller.GetFileStream(fileId, dim: null, res: 1600, CancellationToken.None, orig: true);
+
+        var redirect = Assert.IsType<RedirectResult>(result);
+        Assert.Equal($"/api/v1/files/stream/{fileId}?v=3", redirect.Url);
+        Assert.False(redirect.Permanent);
+        _storage.Verify(s => s.ReadFileAsync(It.IsAny<File>(), It.IsAny<CancellationToken>()), Times.Never);
+        _pathResolver.Verify(p => p.GetResolutionPath(It.IsAny<File>(), It.IsAny<int>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetFileStream_RedirectToTheOriginal_KeepsTheOtherQueryValuesAndDropsResAndOrigInAnyCase()
+    {
+        var fileId = Guid.NewGuid();
+        var controller = ControllerForFileWithoutCopies(fileId, "?Res=320&v=3&ORIG=true&x=a%20b");
+
+        var result = await controller.GetFileStream(fileId, dim: null, res: 320, CancellationToken.None, orig: true);
+
+        Assert.Equal($"/api/v1/files/stream/{fileId}?v=3&x=a%20b", Assert.IsType<RedirectResult>(result).Url);
+    }
+
+    [Theory]
+    [InlineData(FileOrigin.User)]
+    [InlineData(FileOrigin.None)]
+    public async Task GetFileStream_WithResThatDoesNotExistAndOrig_ForAFileThatIsNotASystemOne_StaysA400(FileOrigin origin)
+    {
+        // a customer's photo uploads its copies with it: one that is missing is a broken upload, never a reason for the original
+        var fileId = Guid.NewGuid();
+        var controller = ControllerForFileWithoutCopies(fileId, "?v=3&res=1600&orig=true", origin);
+
+        var result = await controller.GetFileStream(fileId, dim: null, res: 1600, CancellationToken.None, orig: true);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        _storage.Verify(s => s.ReadFileAsync(It.IsAny<File>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetFileStream_RedirectToTheOriginal_IsNeverCached()
+    {
+        var fileId = Guid.NewGuid();
+        var controller = ControllerForFileWithoutCopies(fileId, "?v=3&res=1280&orig=true");
+
+        await controller.GetFileStream(fileId, dim: null, res: 1280, CancellationToken.None, orig: true);
+
+        Assert.Equal("no-store", controller.Response.Headers.CacheControl.ToString());
+    }
+
+    /// <summary>A controller asked for <paramref name="query"/> of a file — a system one unless said — that has no copies at all.</summary>
+    private FileStreamController ControllerForFileWithoutCopies(Guid fileId, string query, FileOrigin origin = FileOrigin.System)
+    {
         var file = new File
         {
             Id = fileId,
             Name = "corner.png",
             MimeType = "image/png",
             Path = "system/corners/corner.png",
+            Origin = origin,
             Storage = 0,
             Res = null
         };
-
-        _fileRepo.Setup(r => r.GetById(fileId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(file);
-        _storage.Setup(s => s.ReadFileAsync(It.Is<File>(f => f.Path == "system/corners/corner.png"), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new MemoryStream(new byte[100]));
+        _fileRepo.Setup(r => r.GetById(fileId, It.IsAny<CancellationToken>())).ReturnsAsync(file);
 
         var controller = CreateController();
-        var result = await controller.GetFileStream(fileId, dim: null, res: 1600, CancellationToken.None, orig: true);
-
-        Assert.IsType<FileStreamResult>(result);
-        _pathResolver.Verify(p => p.GetResolutionPath(It.IsAny<File>(), It.IsAny<int>()), Times.Never);
+        controller.HttpContext.Request.Path = $"/api/v1/files/stream/{fileId}";
+        controller.HttpContext.Request.QueryString = new QueryString(query);
+        return controller;
     }
 
     [Fact]
