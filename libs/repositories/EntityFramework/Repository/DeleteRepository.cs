@@ -28,7 +28,7 @@ public class DeleteRepository<TEntity, TContext, TKey> : ReadRepository<TEntity,
 
     public Task<int> Delete(IEnumerable<TKey> ids, CancellationToken token = default)
     {
-        return InTransaction(async () =>
+        return ConflictIfStillReferenced(() => InTransaction(async () =>
         {
             var dbQuery = DbContext.Set<TEntity>().Where(e => ids.Contains(e.Id));
 
@@ -45,7 +45,7 @@ public class DeleteRepository<TEntity, TContext, TKey> : ReadRepository<TEntity,
             await D.Events.PublishAsync(new EntityDeletedEvent<TEntity>(), token);
 
             return count;
-        }, token);
+        }, token));
     }
     public Task<int> Delete(TEntity entity, CancellationToken token = default)
     {
@@ -54,7 +54,7 @@ public class DeleteRepository<TEntity, TContext, TKey> : ReadRepository<TEntity,
 
     public Task<int> Delete(IEnumerable<TEntity> entities, CancellationToken token = default)
     {
-        return InTransaction(async () =>
+        return ConflictIfStillReferenced(() => InTransaction(async () =>
         {
             // Constraints check the rows as they exist in the DB (pre-image),
             // not the client-supplied objects.
@@ -88,6 +88,27 @@ public class DeleteRepository<TEntity, TContext, TKey> : ReadRepository<TEntity,
                         entry.State = EntityState.Detached;
                 }
             }
-        }, token);
+        }, token));
+    }
+
+    /// <summary>SQL Server's «statement conflicted with a constraint» — on a DELETE, always a REFERENCE constraint.</summary>
+    private const int ConstraintConflictError = 547;
+
+    /// <summary>
+    /// Runs a delete, and answers 409 when the database refuses it because other rows still point at a row being deleted
+    /// (a REFERENCE constraint): the orders a shipping company carried, the items of a category. Nothing is deleted, and the
+    /// caller is told why — left unhandled it was a 500 with no reason at all. Both paths raise it: <c>ExecuteDelete</c>
+    /// as the <see cref="SqlException"/> itself, <c>SaveChanges</c> wrapped in a <see cref="DbUpdateException"/>.
+    /// </summary>
+    private static async Task<int> ConflictIfStillReferenced(Func<Task<int>> delete)
+    {
+        try
+        {
+            return await delete().ConfigureAwait(false);
+        }
+        catch (Exception e) when ((e as SqlException ?? e.InnerException as SqlException)?.Number == ConstraintConflictError)
+        {
+            throw new ConflictException($"{typeof(TEntity).Name} is still in use by other records, so it cannot be deleted.");
+        }
     }
 }

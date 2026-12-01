@@ -12,6 +12,7 @@ global using System.Text.Json.Serialization;
 
 global using System.Diagnostics;
 
+global using Microsoft.Data.SqlClient;
 global using Microsoft.EntityFrameworkCore;
 global using Microsoft.EntityFrameworkCore.ChangeTracking;
 global using Microsoft.EntityFrameworkCore.Diagnostics;
