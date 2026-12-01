@@ -36,6 +36,33 @@ public class CookieSessionTransportTests
     }
 
     [Fact]
+    public async Task SignIn_WithALength_ExpiresTheTicketThatLongFromNow()
+    {
+        var auth = new Mock<IAuthenticationService>();
+        var http = new DefaultHttpContext { RequestServices = new ServiceCollection().AddSingleton(auth.Object).BuildServiceProvider() };
+        var transport = new CookieSessionTransport(Options.Create(new CookieSessionOptions()));
+        // AuthenticationProperties keeps the expiry to the whole second.
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+
+        await transport.SignIn(http, FamilyPrincipal(verified: true), new SessionLifetime(Persistent: true, Length: TimeSpan.FromDays(365)));
+
+        auth.Verify(a => a.SignInAsync(http, "Cookies", It.IsAny<ClaimsPrincipal>(), It.Is<AuthenticationProperties>(p =>
+            p.IsPersistent && p.ExpiresUtc >= before.AddDays(365) && p.ExpiresUtc <= DateTimeOffset.UtcNow.AddDays(365))));
+    }
+
+    [Fact]
+    public async Task SignIn_WithoutALength_LeavesTheExpiryToTheHost()
+    {
+        var auth = new Mock<IAuthenticationService>();
+        var http = new DefaultHttpContext { RequestServices = new ServiceCollection().AddSingleton(auth.Object).BuildServiceProvider() };
+        var transport = new CookieSessionTransport(Options.Create(new CookieSessionOptions()));
+
+        await transport.SignIn(http, FamilyPrincipal(verified: true), new SessionLifetime());
+
+        auth.Verify(a => a.SignInAsync(http, "Cookies", It.IsAny<ClaimsPrincipal>(), It.Is<AuthenticationProperties>(p => p.ExpiresUtc == null)));
+    }
+
+    [Fact]
     public void SessionUser_ProjectsEitherVocabulary()
     {
         var family = SessionUser.Project(FamilyPrincipal(verified: true));

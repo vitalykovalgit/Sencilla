@@ -9,7 +9,10 @@ public enum RoleType
 {
     Root  = 1,
     Anonymous = 2,
+    /// <summary>Every account that does not hold <see cref="Guest"/>; inherits Guest.</summary>
     User  = 3,
+
+    /// <summary>An account made for a visitor who has not signed in: held instead of <see cref="User"/>.</summary>
     Guest = 4,
     Admin = 5,
 

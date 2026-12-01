@@ -59,6 +59,27 @@ public class SecurityConstraintRoleResolutionTests
     }
 
     [Fact]
+    public void AGuest_HoldsGuestInsteadOfUser()
+    {
+        var guest = new User { Id = Guid.NewGuid() };
+        var userRoles = new Mock<IReadRepository<UserRole, Guid>>();
+        userRoles.Setup(r => r.Where(It.IsAny<System.Linq.Expressions.Expression<Func<UserRole, bool>>>()))
+            .Returns((System.Linq.Expressions.Expression<Func<UserRole, bool>> predicate) =>
+                new[] { new UserRole { UserId = guest.Id, RoleId = (int)RoleType.Guest } }.AsQueryable().Where(predicate));
+        var resolver = new UserRoleResolver(Mock.Of<ISystemVariable>(), new MemoryCache(new MemoryCacheOptions()), userRoles.Object, new SecurityCacheSignal(), Mock.Of<IRoleClosure>());
+
+        Assert.Equal(new HashSet<int> { (int)RoleType.Anonymous, (int)RoleType.Guest }, resolver.Resolve(guest));
+    }
+
+    [Fact]
+    public void AGuestRoleOnTheSessionsClaims_AlsoKeepsUserAway()
+    {
+        var guest = new User { Id = Guid.NewGuid(), Roles = [new UserRole { RoleId = (int)RoleType.Guest }] };
+
+        Assert.DoesNotContain((int)RoleType.User, Resolver().Resolve(guest));
+    }
+
+    [Fact]
     public void Resolve_DoesNotExpandInheritance()
     {
         // The Root break-glass check reads the DIRECT set. If Resolve expanded first, any role whose parent

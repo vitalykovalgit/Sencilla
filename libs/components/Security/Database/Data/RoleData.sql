@@ -4,13 +4,15 @@ SET IDENTITY_INSERT [sec].[Role] ON
 -- Built-in roles. Root/Anonymous/User are claims-derived and global-only; every other
 -- role is holdable globally (sec.UserRole) or on a row ([SecureWith] role tables).
 -- Owner ⊃ Editor ⊃ Viewer via the Parent chain (a role grants everything its parent grants).
+-- User ⊃ Guest: a guest (an account made for a visitor who has not signed in) holds Guest INSTEAD of User
+-- (UserRoleResolver), so what is granted to Guest serves every account, and what is granted to User never a guest.
 MERGE INTO [sec].[Role] AS Target
 USING
 (
 	VALUES
     (1, N'Root',      NULL),
     (2, N'Anonymous', NULL),
-    (3, N'User',      NULL),
+    (3, N'User',      4),
     (4, N'Guest',     NULL),
     (5, N'Admin',     NULL),
     (6, N'Owner',     7),

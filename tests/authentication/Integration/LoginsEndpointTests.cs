@@ -30,7 +30,7 @@ public sealed class LoginsEndpointTests
 
         var providers = await app.GetTestClient().GetStringAsync("/api/v1/auth/providers");
 
-        Assert.Equal("""[{"provider":"google","scheme":"Google"},{"provider":"telegram","scheme":"Telegram"}]""", providers);
+        Assert.Equal("""[{"provider":"google","scheme":"Google","clientId":"google-id"},{"provider":"telegram","scheme":"Telegram","clientId":"123456789"}]""", providers);
     }
 
     [Fact]

@@ -111,7 +111,8 @@ public sealed partial class AuthenticationConfig
         // A post-configure: the library owns these two events, whatever the host's own configure set. Registered at
         // Build, after the provider's Add*, whose TryAdd of its own post-configure (Apple's) would otherwise see this
         // one and skip.
-        RedirectSignIns.Add(new RedirectSignInRegistration(new RedirectSignInProvider(provider, scheme), () => Services
+        // ClientId is never blank here: every provider's FindMissingRedirectSettings refuses that above.
+        RedirectSignIns.Add(new RedirectSignInRegistration(new RedirectSignInProvider(provider, scheme, options.ClientId!), () => Services
             .AddOptions<THandlerOptions>(scheme)
             .PostConfigure(handler => RedirectSignInBinding.Bind(handler, provider, options.SignInFailedUrl, readIdentity))));
         return options;

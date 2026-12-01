@@ -29,9 +29,6 @@ public class UserRoleResolver(
         foreach (var role in user.Roles ?? [])
             roleIds.Add(role.RoleId);
 
-        // Any account holds the User role.
-        roleIds.Add((int)RoleType.User);
-
         var dbRoles = cache.GetOrCreate($"sec_user_roles_{user.Id}", entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = UserRolesCacheExpiration;
@@ -42,6 +39,12 @@ public class UserRoleResolver(
 
         foreach (var roleId in dbRoles ?? [])
             roleIds.Add(roleId);
+
+        // Every account holds the User role — except a guest: an account made for a visitor who has not signed in,
+        // which holds Guest instead and gets only what the matrix grants Guest. User inherits Guest (RoleData.sql), so
+        // a grant written for Guest serves every account, and one written for User never reaches a guest.
+        if (!roleIds.Contains((int)RoleType.Guest))
+            roleIds.Add((int)RoleType.User);
 
         return roleIds;
     }

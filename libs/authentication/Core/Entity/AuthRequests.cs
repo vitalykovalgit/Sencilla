@@ -77,10 +77,13 @@ public sealed record ChangePasswordRequest
 }
 
 /// <summary>
-/// How the session an <see cref="ISessionTransport"/> starts should behave. The cookie transport honours
-/// <see cref="Persistent"/>; the token transport ignores it (the refresh policy sets the pair's lifetime).
+/// How the session an <see cref="ISessionTransport"/> starts should behave. The cookie transport honours both;
+/// the token transport ignores them (the refresh policy sets the pair's lifetime).
 /// </summary>
-public sealed record SessionLifetime(bool Persistent = false);
+/// <param name="Persistent">The cookie outlives the browser.</param>
+/// <param name="Length">How long the session lasts from the last visit; null is the host's cookie <c>ExpireTimeSpan</c>.
+/// A renewal keeps a ticket's own span, so a session given a year lasts a year from each visit.</param>
+public sealed record SessionLifetime(bool Persistent = false, TimeSpan? Length = null);
 
 /// <summary>Issued token pair for the token-API / embedded path.</summary>
 public sealed record TokenResponse

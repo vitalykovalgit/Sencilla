@@ -8,7 +8,11 @@ public sealed class CookieSessionTransport(IOptions<CookieSessionOptions> option
 {
     public async Task<IResult> SignIn(HttpContext http, ClaimsPrincipal principal, SessionLifetime lifetime, CancellationToken token = default)
     {
-        await http.SignInAsync(options.Value.Scheme, principal, new AuthenticationProperties { IsPersistent = lifetime.Persistent });
+        await http.SignInAsync(options.Value.Scheme, principal, new AuthenticationProperties
+        {
+            IsPersistent = lifetime.Persistent,
+            ExpiresUtc = DateTimeOffset.UtcNow + lifetime.Length
+        });
         http.User = principal;
 
         return Results.Ok(SessionUser.Project(principal));
