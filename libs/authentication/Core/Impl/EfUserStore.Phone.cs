@@ -51,5 +51,5 @@ public sealed partial class EfUserStore
     /// the provider gives the same verified number keeps it as a typed, unconfirmed one.
     /// </summary>
     private Task<bool> IsPhoneConfirmedElsewhere(long phone, Guid accountId, CancellationToken token)
-        => _userRead.Query.AsNoTracking().AnyAsync(u => u.Phone == phone && u.PhoneConf && u.Id != accountId, token);
+        => _userRead.Query.AsNoTracking().AnyAsync(u => u.Phone == phone && u.PhoneConf && u.Id != accountId && u.DeletedDate == null, token);
 }

@@ -121,6 +121,25 @@ public sealed partial class TokenApiFlowTests
     }
 
     [Fact]
+    public async Task DeletedAccount_KeepsItsAddress_ButTheSameAddressSignsUpAgainAsANewAccount()
+    {
+        var deleted = _db.Users.Add(new User { Id = Guid.NewGuid(), Email = "gone@example.com", EmailConf = true, Status = 2, DeletedDate = DateTime.UtcNow }).Entity;
+        await _db.SaveChangesAsync();
+        NewRequest();
+
+        Assert.Null(await _store.FindByEmail("gone@example.com"));
+
+        var google = await _external.ResolveAccount(new ExternalIdentity("google", "sub-gone", "gone@example.com", EmailVerified: true));
+        Assert.NotEqual(deleted.Id, google.Id);
+
+        NewRequest();
+        var rows = _db.Users.AsNoTracking().Where(u => u.Email == "gone@example.com").Select(u => new { u.Id, u.DeletedDate }).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(google.Id, rows.Single(r => r.DeletedDate == null).Id);
+        await Assert.ThrowsAsync<BadRequestException>(() => _credentials.Register(new RegisterRequest { Email = "gone@example.com", Password = "Sup3rSecret!" }));   // now the live account's
+    }
+
+    [Fact]
     public async Task ConnectingTelegram_ConfirmsTheAccountsOwnNumber_WritesOneWhereThereIsNone_AndNeverTouchesAnother()
     {
         var same = AddAccountWithPhone(380501111111);
