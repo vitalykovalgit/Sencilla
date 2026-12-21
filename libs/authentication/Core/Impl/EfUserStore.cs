@@ -48,20 +48,25 @@ public sealed partial class EfUserStore : IUserStore
         return await _userRead.GetById(id, token) is { } user ? Map(user) : null;
     }
 
+    /// <summary>
+    /// The live account with this address. A deleted one keeps its address — its orders still name the person — but no
+    /// longer owns it: the same address may sign up again as a new account (<c>UX_User_Email</c> skips deleted rows).
+    /// </summary>
     public async Task<AuthUser?> FindByEmail(string email, CancellationToken token = default)
     {
         using var _ = Access.Root();
         var normalized = Normalize(email);
-        var user = await _userRead.Query.AsNoTracking().FirstOrDefaultAsync(u => u.Email == normalized, token);
+        var user = await _userRead.Query.AsNoTracking().FirstOrDefaultAsync(u => u.Email == normalized && u.DeletedDate == null, token);
         return user is null ? null : Map(user);
     }
 
+    /// <summary>The live account with this phone; a deleted one no longer owns it, as <see cref="FindByEmail"/>.</summary>
     public async Task<AuthUser?> FindByPhone(long phone, CancellationToken token = default)
     {
         if (phone == 0)
             return null;
         using var _ = Access.Root();
-        var user = await _userRead.Query.AsNoTracking().FirstOrDefaultAsync(u => u.Phone == phone, token);
+        var user = await _userRead.Query.AsNoTracking().FirstOrDefaultAsync(u => u.Phone == phone && u.DeletedDate == null, token);
         return user is null ? null : Map(user);
     }
 
@@ -115,7 +120,7 @@ public sealed partial class EfUserStore : IUserStore
         using var _ = Access.Root();
         var normalized = Normalize(email);
         // The unique index UX_User_Email backs this check against a write landing between the two.
-        if (await _userRead.Query.AsNoTracking().AnyAsync(u => u.Email == normalized && u.Id != userId, token))
+        if (await _userRead.Query.AsNoTracking().AnyAsync(u => u.Email == normalized && u.Id != userId && u.DeletedDate == null, token))
             throw new BadRequestException("email-taken");
         if (await _userRead.GetById(userId, token) is not { } user)
             return;

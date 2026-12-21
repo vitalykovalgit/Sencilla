@@ -38,10 +38,12 @@ CREATE TABLE [sec].[User]
     CONSTRAINT [FK_User_Status]  FOREIGN KEY ([Status]) REFERENCES [sec].[UserStatus](Id),
     CONSTRAINT [FK_User_Gender]  FOREIGN KEY ([Gender]) REFERENCES [sec].[UserGender](Id),
 
-    -- A confirmed phone belongs to one account; a typed (unconfirmed) phone may repeat, 0 «no phone» too.
-    INDEX [UX_User_Phone] UNIQUE NONCLUSTERED ([Phone]) WHERE [PhoneConf] = 1,
+    -- A confirmed phone belongs to one live account; a typed (unconfirmed) phone may repeat, 0 «no phone» too.
+    -- A deleted account keeps its phone and address for the orders that name the person, but owns neither: the same
+    -- person may sign up again as a new account.
+    INDEX [UX_User_Phone] UNIQUE NONCLUSTERED ([Phone]) WHERE [PhoneConf] = 1 AND [DeletedDate] IS NULL,
 
-    -- Email is optional (social-only accounts may have none / a relay); unique only when present.
-    INDEX [UX_User_Email] UNIQUE NONCLUSTERED ([Email]) WHERE [Email] IS NOT NULL,
+    -- Email is optional (social-only accounts may have none / a relay); unique only when present, among live accounts.
+    INDEX [UX_User_Email] UNIQUE NONCLUSTERED ([Email]) WHERE [Email] IS NOT NULL AND [DeletedDate] IS NULL,
     INDEX [IX_User_Email] NONCLUSTERED ([Email])
 )
