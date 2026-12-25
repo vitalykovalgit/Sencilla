@@ -7,6 +7,9 @@ public class Role: IEntity
     public int Id { get; set; }
     public string? Name { get; set; }
 
+    /// <summary>Translation key of a code-seeded role's title; null for a role an administrator named.</summary>
+    public string? NameKey { get; set; }
+
     /// <summary>
     /// Inheritance: this role additionally grants everything its parent grants
     /// (expanded transitively at role resolution — Owner ⊃ Editor ⊃ Viewer is
