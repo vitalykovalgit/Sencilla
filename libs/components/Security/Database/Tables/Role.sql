@@ -7,6 +7,9 @@ CREATE TABLE [sec].[Role]
     -- it is where the role is held: globally (sec.UserRole) or on a row ([SecureWith]
     -- role tables such as ProjectUser).
     [Parent] INT            NULL,
+    -- Translation key of a code-seeded role's title; NULL for a role an administrator named.
+    -- Last, so adding it to a live table is an ALTER, not a rebuild.
+    [NameKey] NVARCHAR(100) NULL,
     CONSTRAINT [PK_Role]        PRIMARY KEY CLUSTERED ([Id] ASC),
     CONSTRAINT [FK_Role_Parent] FOREIGN KEY ([Parent]) REFERENCES [sec].[Role]([Id]),
 )
